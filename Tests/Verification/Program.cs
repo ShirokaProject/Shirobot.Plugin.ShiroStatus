@@ -53,14 +53,16 @@ var users = DispatchProxy.Create<ShiroBot.SDK.Adapter.IUserService, TestProxy>()
     ? Task.FromResult(new User("10001") { Name = "Shiro", AvatarUrl = "file:///nonexistent/avatar.png" })
     : throw new NotSupportedException(method.Name);
 var adapterInstance = new AdapterInstanceInfo("qq-main", "主号", "ShiroBot.Adapter.OneBot", "OneBot", "1.2.3", "qq", "onebot-v11");
+var telegramInstance = new AdapterInstanceInfo("tg", "TG", "TgOfficialAdapter", "TgOfficialAdapter", "0.1.1", "telegram", "telegram");
+var currentAdapter = adapterInstance;
 var context = DispatchProxy.Create<IBotContext, TestProxy>();
 ((TestProxy)(object)context).Call = (method, _) => method.Name switch
 {
     "get_Message" => messages,
     "GetHostStatus" => status,
-    "get_AdapterInstance" => adapterInstance,
+    "get_AdapterInstance" => currentAdapter,
     "get_User" => users,
-    "GetAdapterInstances" => new[] { adapterInstance, adapterInstance with { Id = "qq-alt" }, new AdapterInstanceInfo("tg", "TG", "ShiroBot.TelegramAdapter", "Telegram", "0.3.0", "telegram", "bot-api") },
+    "GetAdapterInstances" => new[] { adapterInstance, adapterInstance with { Id = "qq-alt" }, telegramInstance },
     _ => throw new NotSupportedException(method.Name)
 };
 var plugin = new Plugin();
@@ -71,7 +73,7 @@ foreach (var name in new[] { "GroupCommands", "DirectCommands" })
     var router = (CommandRouter<MessageEvent>)typeof(PluginBase).GetProperty(name, flags)!.GetValue(plugin)!;
     var message = new MessageEvent
     {
-        Platform = "qq-official", SelfId = "bot", MessageId = "1", Sender = new User("user"),
+        Platform = adapterInstance.Platform, InstanceId = adapterInstance.Id, SelfId = "bot", MessageId = "1", Sender = new User("user"),
         Channel = name == "GroupCommands" ? Channel.Group("group") : Channel.Direct("user"),
         Segments = [new TextSegment("#Shiro状态")]
     };
@@ -82,17 +84,20 @@ foreach (var name in new[] { "GroupCommands", "DirectCommands" })
 }
 Check(replies.Count == 4, "Each matching message must get exactly one reply.");
 const string expected = "==== ShiroBot 状态 ====\n版本: 1.0.2 (abcdef)\n环境: macOS 27.0.1 arm64 && .NET 10.0.13\n运行时长: 19天 20小时 25分钟\n内存占用: 128.5 MB\n接收消息: 256 条" +
-    "\n适配器: OneBot v1.2.3 ×2 · Telegram v0.3.0";
-Check(replies.All(r => r == expected), "All fields must come from the host snapshot.");
+    "\n适配器: OneBot v1.2.3";
+Check(replies.All(r => r == expected), "The report must show the current adapter alongside the host snapshot.");
 var directRouter = (CommandRouter<MessageEvent>)typeof(PluginBase).GetProperty("DirectCommands", flags)!.GetValue(plugin)!;
 var directMessage = new MessageEvent
 {
-    Platform = "qq-official", SelfId = "bot", MessageId = "2", Sender = new User("user"),
+    Platform = telegramInstance.Platform, InstanceId = telegramInstance.Id, SelfId = "bot", MessageId = "2", Sender = new User("user"),
     Channel = Channel.Direct("user"), Segments = [new TextSegment("#shiro状态")]
 };
 status = status! with { Uptime = TimeSpan.FromMinutes(9), MessageCount = 257, Runtime = status.Runtime with { MemoryBytes = 0 } };
+currentAdapter = telegramInstance;
 await directRouter.DispatchAsync("#shiro状态", directMessage);
 Check(replies[^1].Contains("运行时长: 0天 0小时 9分钟\n内存占用: 0.0 MB\n接收消息: 257 条"), "Each command must read a fresh host snapshot, matching Dashboard uptime.");
+Check(replies[^1].Split('\n').Single(line => line.StartsWith("适配器: ", StringComparison.Ordinal)) == "适配器: TgOfficialAdapter v0.1.1",
+    "A Telegram reply must show only the Telegram adapter.");
 status = null;
 await directRouter.DispatchAsync("#shiro状态", directMessage);
 Check(replies.Count == 5, "Old hosts with no status support must not emit guessed status.");
@@ -107,7 +112,7 @@ Check(ShiroStatus.Cards.AvatarAccent.ResolveAvatarUrl(null, "qq", "55C88F86C7E7B
 Check(ShiroStatus.Cards.AvatarAccent.ResolveAvatarUrl("https://example.org/a.png", "qq-official", "x") == "https://example.org/a.png",
     "An adapter-provided avatar always wins.");
 await plugin.OnUnload();
-Console.WriteLine("PASS: #shiro/#Shiro状态/#moshiro routes, avatar fallback, adapter list line, text replies, host snapshots, fresh uptime, old-host fallback, commit metadata, memory, message counts and uptime boundaries.");
+Console.WriteLine("PASS: #shiro/#Shiro状态/#moshiro routes, avatar fallback, current adapter line, text replies, host snapshots, fresh uptime, old-host fallback, commit metadata, memory, message counts and uptime boundaries.");
 Console.WriteLine(replies[2]);
 
 public class TestProxy : DispatchProxy

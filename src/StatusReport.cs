@@ -10,7 +10,7 @@ internal sealed record AdapterReport(AdapterInstanceInfo? Instance, User? Self, 
 
 internal static class StatusReport
 {
-    internal static string Create(HostStatus status, IReadOnlyList<AdapterInstanceInfo>? adapters = null)
+    internal static string Create(HostStatus status, AdapterInstanceInfo? adapter = null)
     {
         var runtime = status.Runtime;
         var lines = new List<string>
@@ -22,15 +22,9 @@ internal static class StatusReport
             $"内存占用: {(runtime.MemoryBytes / 1024d / 1024d).ToString("F1", CultureInfo.InvariantCulture)} MB",
             $"接收消息: {status.MessageCount.ToString(CultureInfo.InvariantCulture)} 条",
         };
-        if (adapters is { Count: > 0 }) lines.Add("适配器: " + FormatAdapterList(adapters));
+        if (adapter is not null) lines.Add("适配器: " + AdapterTitle(adapter));
         return string.Join('\n', lines);
     }
-
-    /// <summary>"OneBot v1.2.3 ×2 · Telegram v0.3.0"：同一适配器的多个实例合并计数。</summary>
-    internal static string FormatAdapterList(IReadOnlyList<AdapterInstanceInfo> adapters) =>
-        string.Join(" · ", adapters
-            .GroupBy(AdapterTitle, StringComparer.Ordinal)
-            .Select(group => group.Count() > 1 ? $"{group.Key} ×{group.Count()}" : group.Key));
 
     internal static string AdapterTitle(AdapterInstanceInfo instance)
     {

@@ -41,7 +41,7 @@ public sealed class Plugin : PluginBase
     private async Task HandleStatusAsync(MessageEvent message)
     {
         if (Context.GetHostStatus() is not { } status) return;
-        await Context.Message.ReplyAsync(message, StatusReport.Create(status, SafeInstances())).ConfigureAwait(false);
+        await Context.Message.ReplyAsync(message, StatusReport.Create(status, Context.AdapterInstance)).ConfigureAwait(false);
     }
 
     private async Task HandleMachineAsync(MessageEvent message)
