@@ -49,16 +49,17 @@ public sealed class MachineCardViewModel
         new("运行时", ".NET 11.0.0", MachineIcons.Runtime),
     ];
 
-    /// <summary>当前消息所在的适配器：适配器、平台、实例、账号，两列排布。</summary>
-    public IReadOnlyList<MachineDetail> AdapterDetails { get; init; } =
+    public IReadOnlyList<MachineAdapterGroup> Adapters { get; init; } =
     [
-        new("适配器", "OneBot v0.2.4", MachineIcons.Adapter),
-        new("平台", "qq / onebot-v11", MachineIcons.Platform),
-        new("实例", "主号 (qq-main)", MachineIcons.Instance),
-        new("账号", "白花 (3889513577)", MachineIcons.Account),
+        new([
+            new("适配器", "OneBot v0.2.4", MachineIcons.Adapter),
+            new("平台", "qq / onebot-v11", MachineIcons.Platform),
+            new("实例", "主号 (qq-main)", MachineIcons.Instance),
+            new("账号", "白花", MachineIcons.Account),
+        ], false, null),
     ];
-    public bool HasAdapterDetails => AdapterDetails.Count > 0;
-    public string AdapterCountText { get; init; } = "共 2 个实例";
+    public bool HasAdapters => Adapters.Count > 0;
+    public string AdapterCountText => $"共 {Adapters.Sum(group => group.InstanceCount)} 个实例";
 
     /// <summary>ShiroBot 自身：版本、运行、进程内存、消息。</summary>
     public IReadOnlyList<MachineDetail> ShiroStats { get; init; } =
@@ -140,24 +141,11 @@ public sealed class MachineCardViewModel
             shiro.Add(new("消息", host.MessageCount.ToString("N0", CultureInfo.InvariantCulture), MachineIcons.Message));
         }
 
-        var adapterDetails = new List<MachineDetail>();
-        if (adapter?.Instance is { } instance)
-        {
-            adapterDetails.Add(new("适配器", StatusReport.AdapterTitle(instance), MachineIcons.Adapter));
-            var protocol = string.Join(" / ", new[] { instance.Platform, instance.Protocol }.Where(v => !string.IsNullOrWhiteSpace(v)));
-            if (protocol.Length > 0) adapterDetails.Add(new("平台", protocol, MachineIcons.Platform));
-            adapterDetails.Add(new("实例", string.IsNullOrWhiteSpace(instance.Name) || instance.Name == instance.Id ? instance.Id : $"{instance.Name} ({instance.Id})", MachineIcons.Instance));
-        }
-
-        if (adapter?.Self is { } self)
-            adapterDetails.Add(new("账号", string.IsNullOrWhiteSpace(self.Name) || self.Name == self.Id ? self.Id : $"{self.Name} ({self.Id})", MachineIcons.Account));
-
         return new MachineCardViewModel
         {
             ThemeColor = theme,
             UserAvatarBytes = userAvatar,
-            AdapterDetails = adapterDetails,
-            AdapterCountText = adapter is { Instances.Count: > 0 } ? $"共 {adapter.Instances.Count} 个实例" : string.Empty,
+            Adapters = CreateAdapterGroups(adapter, theme),
             HostName = machine.HostName,
             OsText = $"{os} · {arch}",
             OsKind = OperatingSystem.IsMacOS() ? MachineOsKind.MacOS : OperatingSystem.IsWindows() ? MachineOsKind.Windows : MachineOsKind.Linux,
@@ -168,6 +156,49 @@ public sealed class MachineCardViewModel
             GeneratedText = now.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture),
         };
     }
+
+    private static MachineAdapterGroup[] CreateAdapterGroups(AdapterReport? report, Color theme)
+    {
+        if (report is null) return [];
+
+        var current = report.Instance;
+        var instances = report.Instances;
+        if (current is not null && !instances.Any(instance => IsCurrent(instance)))
+            instances = [.. instances, current];
+
+        var multiple = instances.Count > 1;
+        var groups = new List<MachineAdapterGroup>(2);
+        var detailed = multiple ? current : instances.FirstOrDefault();
+        if (detailed is { } instance)
+        {
+            var protocol = string.Join(" / ", new[] { instance.Platform, instance.Protocol }
+                .Where(value => !string.IsNullOrWhiteSpace(value)).Distinct(StringComparer.OrdinalIgnoreCase));
+            var account = IsCurrent(instance) ? report.Self : null;
+            groups.Add(new MachineAdapterGroup(
+            [
+                new("适配器", StatusReport.AdapterTitle(instance), MachineIcons.Adapter),
+                new("平台", protocol.Length > 0 ? protocol : "--", MachineIcons.Platform),
+                new("实例", IdentityLabel(instance.Name, instance.Id), MachineIcons.Instance),
+                new("账号", account is null ? "--" : IdentityLabel(account.Name, account.Id), MachineIcons.Account),
+            ], multiple, multiple ? theme : null));
+        }
+
+        if (multiple)
+        {
+            var others = instances.Where(instance => !IsCurrent(instance))
+                .Select(instance => new MachineDetail("", StatusReport.AdapterTitle(instance), MachineIcons.Adapter))
+                .ToArray();
+            if (others.Length > 0) groups.Add(new MachineAdapterGroup(others, false, null, IsOtherGroup: true));
+        }
+
+        return groups.ToArray();
+
+        bool IsCurrent(AdapterInstanceInfo instance) => current is not null
+            && string.Equals(current.Id, instance.Id, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static string IdentityLabel(string? name, string id) =>
+        string.IsNullOrWhiteSpace(name) || name == id ? id : $"{name} ({id})";
 
     internal static string FormatBytes(long bytes, bool unit = true)
     {
@@ -235,7 +266,19 @@ public sealed record MachineSegment(bool IsLit, Color Color)
     public IBrush Fill => new SolidColorBrush(Color);
 }
 
-public sealed record MachineDetail(string Label, string Value, string Icon = "");
+public sealed record MachineDetail(string Label, string Value, string Icon = "")
+{
+    public bool IsUnlabelled => Label.Length == 0;
+}
+
+public sealed record MachineAdapterGroup(IReadOnlyList<MachineDetail> Rows, bool IsFramed, Color? OutlineColor, bool IsOtherGroup = false)
+{
+    public int InstanceCount => IsOtherGroup ? Rows.Count : 1;
+    public bool IsCurrent => OutlineColor.HasValue;
+    public IBrush? Outline => OutlineColor is { } color ? new SolidColorBrush(color) : null;
+    public IBrush? Background => OutlineColor is { } color
+        ? new SolidColorBrush(Color.FromArgb(16, color.R, color.G, color.B)) : null;
+}
 
 /// <summary>系统徽标（Simple Icons）与信息图标（Material Design Icons），均为 24x24。</summary>
 public static class MachineIcons

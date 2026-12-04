@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 
 namespace ShiroStatus.SystemInfo;
@@ -241,8 +242,12 @@ internal static partial class SystemSnapshotCollector
     {
         if (OperatingSystem.IsMacOS())
         {
-            // Apple Silicon / 新款 Intel Mac：IOAccelerator 上有 model 与 gpu-core-count
-            var output = RunProcess("/usr/sbin/ioreg", "-rc", "IOAccelerator", "-d1");
+            // Intel 驱动的 IOAccelerator 节点通常没有 model；Apple Silicon 可从 IORegistry 读到核心数。
+            if (RuntimeInformation.OSArchitecture == Architecture.X64 &&
+                Safe(ReadMacDisplayReport, string.Empty) is { Length: > 0 } intelGpu)
+                return intelGpu;
+
+            var output = Safe(() => RunProcess("/usr/sbin/ioreg", "-rc", "IOAccelerator", "-d1"), string.Empty);
             var names = new List<string>();
             foreach (Match match in IoregModelRegex().Matches(output))
             {
@@ -253,7 +258,9 @@ internal static partial class SystemSnapshotCollector
                 names.Add(cores.Success ? $"{match.Groups[1].Value} · {cores.Groups[1].Value} 核" : match.Groups[1].Value);
             }
 
-            return string.Join(" / ", names.Distinct());
+            return names.Count > 0
+                ? string.Join(" / ", names.Distinct())
+                : RuntimeInformation.OSArchitecture == Architecture.X64 ? string.Empty : Safe(ReadMacDisplayReport, string.Empty);
         }
 
         if (OperatingSystem.IsWindows()) return Win.ReadGpuNames();
@@ -276,6 +283,26 @@ internal static partial class SystemSnapshotCollector
         }
 
         return string.Empty;
+    }
+
+    private static string ReadMacDisplayReport()
+    {
+        var output = RunProcess("/usr/sbin/system_profiler", "-timeout", "3", "SPDisplaysDataType", "-json");
+        if (string.IsNullOrWhiteSpace(output)) return string.Empty;
+
+        using var report = JsonDocument.Parse(output);
+        if (!report.RootElement.TryGetProperty("SPDisplaysDataType", out var displays) ||
+            displays.ValueKind != JsonValueKind.Array) return string.Empty;
+
+        return string.Join(" / ", displays.EnumerateArray()
+            .Where(device => device.ValueKind == JsonValueKind.Object)
+            .Select(device => ReadName(device, "sppci_model") ?? ReadName(device, "_name"))
+            .OfType<string>()
+            .Distinct(StringComparer.OrdinalIgnoreCase));
+
+        static string? ReadName(JsonElement device, string key) =>
+            device.TryGetProperty(key, out var value) && value.ValueKind == JsonValueKind.String &&
+            value.GetString()?.Trim() is { Length: > 0 } name ? name : null;
     }
 
     // ---------------- 磁盘 ----------------
@@ -337,9 +364,19 @@ internal static partial class SystemSnapshotCollector
         {
             RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true,
         }) ?? throw new InvalidOperationException(fileName + " 无法启动");
-        var output = process.StandardOutput.ReadToEnd();
-        if (!process.WaitForExit(3000)) process.Kill();
-        return output;
+        var output = process.StandardOutput.ReadToEndAsync();
+        var error = process.StandardError.ReadToEndAsync();
+        var complete = Task.WhenAll(process.WaitForExitAsync(), output, error);
+        try
+        {
+            complete.WaitAsync(TimeSpan.FromSeconds(4)).GetAwaiter().GetResult();
+            return process.ExitCode == 0 ? output.Result : string.Empty;
+        }
+        catch (TimeoutException)
+        {
+            if (!process.HasExited) process.Kill(entireProcessTree: true);
+            return string.Empty;
+        }
     }
 
     private static T Safe<T>(Func<T> read, T fallback)

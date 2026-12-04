@@ -50,10 +50,11 @@ public sealed class Plugin : PluginBase
         {
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
             var machine = await SystemSnapshotCollector.CollectAsync(timeout.Token).ConfigureAwait(false);
+            var current = Context.AdapterInstance;
             var self = await TryGetSelfAsync().ConfigureAwait(false);
-            var adapter = new AdapterReport(Context.AdapterInstance, self, SafeInstances());
+            var adapter = new AdapterReport(current, self, SafeInstances());
             // 左下角和主题色都用机器人自己的头像，下载一次共用
-            var platform = Context.AdapterInstance?.Platform;
+            var platform = current?.Platform;
             var botAvatar = self is null ? null : await AvatarAccent.DownloadAsync(
                 AvatarAccent.ResolveAvatarUrl(self.AvatarUrl, platform, self.Id), timeout.Token).ConfigureAwait(false);
             var theme = self is null ? null
@@ -81,7 +82,7 @@ public sealed class Plugin : PluginBase
         try
         {
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(3));
-            return await Context.User.GetSelfAsync(timeout.Token).ConfigureAwait(false);
+            return await Context.User.GetSelfAsync(timeout.Token).WaitAsync(timeout.Token).ConfigureAwait(false);
         }
         catch (Exception)
         {

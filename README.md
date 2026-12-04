@@ -20,8 +20,8 @@
 
 - 头部：系统图标、主机名、系统版本与架构，右侧为系统运行时长（`1d 7h 14min`）。
 - 占用：CPU、内存、Swap 和每块磁盘（最多 4 块，根目录总是保留）的分段占用条，正常为主题色，70% 起转琥珀、90% 起转红。
-- 规格：处理器（ARM Linux 无型号时按设备树或厂商/核心编码推断）、GPU（macOS 读 IOAccelerator，Linux 用 `nvidia-smi` 或 `lspci`，Windows 读显示适配器注册表）、内核（Linux 读 `/proc/sys/kernel/osrelease`）、进程数与运行时。
-- 适配器：收到这条消息的实例（`Context.AdapterInstance`）的适配器、平台、实例，以及 `Context.User.GetSelfAsync()` 取得的账号（3 秒内拿不到则省略），右上角为实例总数。
+- 规格：处理器（ARM Linux 无型号时按设备树或厂商/核心编码推断）、GPU（Intel Mac 读系统报告，Apple Silicon 优先读 IOAccelerator，Linux 用 `nvidia-smi` 或 `lspci`，Windows 读显示适配器注册表）、内核（Linux 读 `/proc/sys/kernel/osrelease`）、进程数与运行时。
+- 适配器：当前回复实例显示适配器及版本、平台、实例名和账号。账号在 3 秒内拿不到时显示 `--`。有多个实例时，带主题色描边与浅色底纹的「当前适配器」位于顶部，其余实例在「其他适配器」标题下逐行显示名称和版本。
 - 运行：ShiroBot 版本、运行时长、进程内存与消息数。
 - 底部：机器人自己的头像 | ShiroBot 小图标 + `ShiroBot Status v版本`，右侧为生成时间。
 
