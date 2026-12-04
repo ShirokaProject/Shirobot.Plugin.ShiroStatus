@@ -16,6 +16,7 @@ internal sealed record DiskUsage(string Name, string MountPoint, long TotalBytes
 internal sealed record SystemSnapshot
 {
     public string HostName { get; init; } = Environment.MachineName;
+    public IReadOnlyList<string> OsIdentities { get; init; } = [];
     public string CpuModel { get; init; } = string.Empty;
     public int LogicalCores { get; init; } = Environment.ProcessorCount;
     /// <summary>0–1，采样失败为 null。</summary>
@@ -41,6 +42,7 @@ internal sealed record SystemSnapshot
 internal static partial class SystemSnapshotCollector
 {
     private static readonly TimeSpan CpuSampleInterval = TimeSpan.FromMilliseconds(400);
+    private static readonly Lazy<string[]> OsIdentities = new(() => Safe(ReadOsIdentities, []));
 
     public static async Task<SystemSnapshot> CollectAsync(CancellationToken cancellationToken = default)
     {
@@ -49,6 +51,7 @@ internal static partial class SystemSnapshotCollector
         var (swapTotal, swapUsed) = Safe(ReadSwap, (0L, 0L));
         var snapshot = new SystemSnapshot
         {
+            OsIdentities = OsIdentities.Value,
             CpuModel = Safe(ReadCpuModel, string.Empty),
             ProcessCount = Safe(ReadProcessCount, 0),
             MemoryTotalBytes = total,
@@ -61,6 +64,26 @@ internal static partial class SystemSnapshotCollector
             KernelDescription = Safe(ReadKernel, RuntimeInformation.OSDescription),
         };
         return snapshot with { CpuUsage = await cpuTask.ConfigureAwait(false) };
+    }
+
+    private static string[] ReadOsIdentities()
+    {
+        if (!OperatingSystem.IsLinux()) return [];
+        foreach (var path in new[] { "/etc/os-release", "/usr/lib/os-release" })
+        {
+            if (!File.Exists(path)) continue;
+            var fields = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (var line in File.ReadLines(path))
+            {
+                var split = line.IndexOf('=');
+                if (split > 0 && line[..split] is "ID" or "NAME")
+                    fields[line[..split]] = line[(split + 1)..].Trim().Trim('"', '\'');
+            }
+
+            return [fields.GetValueOrDefault("ID", ""), fields.GetValueOrDefault("NAME", "")];
+        }
+
+        return [];
     }
 
     // ---------------- CPU ----------------

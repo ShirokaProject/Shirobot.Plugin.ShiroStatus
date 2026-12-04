@@ -13,21 +13,12 @@ public sealed class MachineCardViewModel
     public string HostName { get; init; } = "shiro-mac-mini";
     public string OsText { get; init; } = "macOS 27.2 · arm64";
     public MachineOsKind OsKind { get; init; } = MachineOsKind.MacOS;
-    public string OsGlyph => OsKind switch
-    {
-        MachineOsKind.MacOS => MachineIcons.Apple,
-        MachineOsKind.Windows => MachineIcons.Windows,
-        _ => MachineIcons.Linux,
-    };
-    /// <summary>
-    /// 徽标尺寸取偶数配合 34px 方块，避免布局取整把它挤偏；方块徽标显得更大，略缩一点。
-    /// 苹果下半身更重，上移 1px 让视觉重心落在方块中心。
-    /// </summary>
-    public double OsGlyphSize => OsKind switch { MachineOsKind.Windows => 14, MachineOsKind.MacOS => 16, _ => 18 };
-    public Avalonia.Thickness OsGlyphMargin => OsKind == MachineOsKind.MacOS ? new(0, 0, 0, 2) : default;
+    internal IReadOnlyList<string> OsIdentities { get; init; } = [];
+    public string OsGlyph => OsLogos.Resolve(OsIdentities, OsText, OsKind);
+    public double OsGlyphSize => OsKind switch { MachineOsKind.Windows => 16, MachineOsKind.MacOS => 19, _ => 21 };
     public string SystemUptimeText { get; init; } = "1d 4h 12min";
 
-    /// <summary>主题色：OS 方块、分区标题和正常水位的指示条。只存颜色，画刷在渲染线程上创建。</summary>
+    /// <summary>主题色：系统图标、分区标题和正常水位的指示条。只存颜色，画刷在渲染线程上创建。</summary>
     public Color ThemeColor { get; init; } = AvatarAccent.Fallback;
     public IBrush Theme => new SolidColorBrush(ThemeColor);
 
@@ -148,6 +139,7 @@ public sealed class MachineCardViewModel
             Adapters = CreateAdapterGroups(adapter, theme),
             HostName = machine.HostName,
             OsText = $"{os} · {arch}",
+            OsIdentities = machine.OsIdentities,
             OsKind = OperatingSystem.IsMacOS() ? MachineOsKind.MacOS : OperatingSystem.IsWindows() ? MachineOsKind.Windows : MachineOsKind.Linux,
             SystemUptimeText = FormatUptime(machine.SystemUptime),
             Meters = meters,
@@ -188,6 +180,7 @@ public sealed class MachineCardViewModel
             var others = instances.Where(instance => !IsCurrent(instance))
                 .Select(instance => new MachineDetail("", StatusReport.AdapterTitle(instance), MachineIcons.Adapter))
                 .ToArray();
+            if (others.Length == 1) others[0] = others[0] with { Label = "其他适配器" };
             if (others.Length > 0) groups.Add(new MachineAdapterGroup(others, false, null, IsOtherGroup: true));
         }
 
@@ -274,6 +267,7 @@ public sealed record MachineDetail(string Label, string Value, string Icon = "")
 public sealed record MachineAdapterGroup(IReadOnlyList<MachineDetail> Rows, bool IsFramed, Color? OutlineColor, bool IsOtherGroup = false)
 {
     public int InstanceCount => IsOtherGroup ? Rows.Count : 1;
+    public bool ShowOtherHeading => IsOtherGroup && Rows.Count > 1;
     public bool IsCurrent => OutlineColor.HasValue;
     public IBrush? Outline => OutlineColor is { } color ? new SolidColorBrush(color) : null;
     public IBrush? Background => OutlineColor is { } color

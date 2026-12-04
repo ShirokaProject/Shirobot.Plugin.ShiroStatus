@@ -18,12 +18,15 @@
 
 发送 `#moshiro` 回复一张机器状态卡片（系统监视器风格，标签在左、数值右对齐，每项配图标）：
 
-- 头部：系统图标、主机名、系统版本与架构，右侧为系统运行时长（`1d 7h 14min`）。
+- 头部：系统图标、主机名、系统版本与架构，右侧为系统运行时长（`1d 7h 14min`）。系统图标采用 Font Logos 的矢量轮廓，按 Fastfetch 的系统和发行版名称匹配，未匹配的 Linux 发行版使用 Tux 图标。
 - 占用：CPU、内存、Swap 和每块磁盘（最多 4 块，根目录总是保留）的分段占用条，正常为主题色，70% 起转琥珀、90% 起转红。
 - 规格：处理器（ARM Linux 无型号时按设备树或厂商/核心编码推断）、GPU（Intel Mac 读系统报告，Apple Silicon 优先读 IOAccelerator，Linux 用 `nvidia-smi` 或 `lspci`，Windows 读显示适配器注册表）、内核（Linux 读 `/proc/sys/kernel/osrelease`）、进程数与运行时。
-- 适配器：当前回复实例显示适配器及版本、平台、实例名和账号。账号在 3 秒内拿不到时显示 `--`。有多个实例时，带主题色描边与浅色底纹的「当前适配器」位于顶部，其余实例在「其他适配器」标题下逐行显示名称和版本。
+- 适配器：当前回复实例显示适配器及版本、平台、实例名和账号。账号在 3 秒内拿不到时显示 `--`。只有一个其他适配器时，名称和版本放在「其他适配器」标签右侧；有多个时放在同一个标题下逐行显示。
+
 - 运行：ShiroBot 版本、运行时长、进程内存与消息数。
 - 底部：机器人自己的头像 | ShiroBot 小图标 + `ShiroBot Status v版本`，右侧为生成时间。
+
+图标数据取自 [Font Logos 1.4.0](https://github.com/lukas-w/font-logos/releases/tag/v1.4.0)，附带 [Unlicense](Assets/FontLogos-LICENSE.txt)。系统名称取自 [Fastfetch 2.72.0](https://github.com/fastfetch-cli/fastfetch/tree/2.72.0/src/logo/ascii)，附带 [MIT 许可](Assets/Fastfetch-LICENSE.txt)。更新时使用装有 FontTools 的 Python，运行 `python3 scripts/import-os-logos.py <Fastfetch 源码目录> <Font Logos 解压目录>`。
 
 主题色取自机器人头像：缩小后按色相加权（饱和度越高权重越大，肤色降权），再把饱和度和亮度收进深浅两色都可读的范围。每个账号只取一次，结果写入插件目录的 `accent-colors.txt`；拿不到头像或头像接近黑白时用默认蓝色。适配器未提供头像地址时，QQ 平台按账号拼官方头像地址。
 

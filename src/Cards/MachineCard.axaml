@@ -94,13 +94,13 @@
             <!-- ===== 头部 ===== -->
             <!-- 两行对齐：主机名 ↔ “系统运行”，系统版本 ↔ 运行时长 -->
             <Grid ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto">
-                <Border Grid.RowSpan="2" Width="36" Height="36" CornerRadius="8" Background="{Binding Theme}" VerticalAlignment="Center">
-                    <!-- 只定高度，让 Path 按字形实际宽度居中；Margin 为视觉重心微调 -->
-                    <Path Data="{Binding OsGlyph, Converter={x:Static vm:GeometryConverter.Instance}}"
-                          Fill="White" Stretch="Uniform" Height="{Binding OsGlyphSize}"
-                          Margin="{Binding OsGlyphMargin}" UseLayoutRounding="False"
-                          HorizontalAlignment="Center" VerticalAlignment="Center" />
-                </Border>
+                <Grid Grid.RowSpan="2" Width="36" Height="36" VerticalAlignment="Center">
+                    <Viewbox Width="{Binding OsGlyphSize}" Height="{Binding OsGlyphSize}" Stretch="Uniform"
+                             UseLayoutRounding="False" HorizontalAlignment="Center" VerticalAlignment="Center">
+                        <Path Data="{Binding OsGlyph, Converter={x:Static vm:GeometryConverter.Instance}}"
+                              Fill="{Binding Theme}" Stretch="Uniform" />
+                    </Viewbox>
+                </Grid>
                 <TextBlock Grid.Column="1" Margin="11,0,8,0" Text="{Binding HostName}" Foreground="{DynamicResource TextTitle}"
                            FontSize="16" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Bottom" />
                 <TextBlock Grid.Column="1" Grid.Row="1" Margin="11,2,8,0" Text="{Binding OsText}" Classes="meta"
@@ -194,7 +194,7 @@
                                     <TextBlock Text="当前适配器" Classes="section" Foreground="{Binding Outline}"
                                                IsVisible="{Binding IsCurrent}" />
                                     <TextBlock Text="其他适配器" Classes="section" Foreground="{DynamicResource TextMeta}"
-                                               IsVisible="{Binding IsOtherGroup}" Margin="0,3,0,0" />
+                                               IsVisible="{Binding ShowOtherHeading}" Margin="0,3,0,0" />
                                     <ItemsControl Classes="rows" ItemsSource="{Binding Rows}" ItemTemplate="{StaticResource DetailRow}" />
                                 </StackPanel>
                             </Border>

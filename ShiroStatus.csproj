@@ -19,6 +19,7 @@
     <Compile Remove="scripts/**/*.cs;Tests/**/*.cs" />
     <InternalsVisibleTo Include="ShiroStatus.Verification" />
     <EmbeddedResource Include="Assets/shirobana.png" LogicalName="ShiroStatus.Assets.shirobana.png" />
+    <EmbeddedResource Include="Assets/OsLogos.json.gz;Assets/FontLogos-LICENSE.txt;Assets/Fastfetch-LICENSE.txt" />
   </ItemGroup>
 
 </Project>
