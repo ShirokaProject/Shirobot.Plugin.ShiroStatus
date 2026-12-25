@@ -1,5 +1,8 @@
 using System.Reflection;
 using ShiroStatus;
+using ShiroStatus.Cards;
+using ShiroStatus.SystemInfo;
+using ShiroBot.Model.QQ;
 using ShiroBot.SDK.Abstractions;
 using ShiroBot.SDK.Models;
 using ShiroBot.SDK.Plugin;
@@ -55,6 +58,11 @@ var users = DispatchProxy.Create<ShiroBot.SDK.Adapter.IUserService, TestProxy>()
 var adapterInstance = new AdapterInstanceInfo("qq-main", "主号", "ShiroBot.Adapter.OneBot", "OneBot", "1.2.3", "qq", "onebot-v11");
 var telegramInstance = new AdapterInstanceInfo("tg", "TG", "TgOfficialAdapter", "TgOfficialAdapter", "0.1.1", "telegram", "telegram");
 var currentAdapter = adapterInstance;
+Func<Task<QImplInfo>>? implProvider = null;
+var qqSystem = DispatchProxy.Create<IQSystemApi, TestProxy>();
+((TestProxy)(object)qqSystem).Call = (method, _) => method.Name == "GetImplInfoAsync"
+    ? implProvider!()
+    : throw new NotSupportedException(method.Name);
 var context = DispatchProxy.Create<IBotContext, TestProxy>();
 ((TestProxy)(object)context).Call = (method, _) => method.Name switch
 {
@@ -63,6 +71,7 @@ var context = DispatchProxy.Create<IBotContext, TestProxy>();
     "get_AdapterInstance" => currentAdapter,
     "get_User" => users,
     "GetAdapterInstances" => new[] { adapterInstance, adapterInstance with { Id = "qq-alt" }, telegramInstance },
+    "GetAdapterExtension" => implProvider is not null && method.GetGenericArguments().Single() == typeof(IQSystemApi) ? qqSystem : null,
     _ => throw new NotSupportedException(method.Name)
 };
 var plugin = new Plugin();
@@ -111,6 +120,59 @@ Check(ShiroStatus.Cards.AvatarAccent.ResolveAvatarUrl(null, "qq", "55C88F86C7E7B
     "Openids are not QQ numbers.");
 Check(ShiroStatus.Cards.AvatarAccent.ResolveAvatarUrl("https://example.org/a.png", "qq-official", "x") == "https://example.org/a.png",
     "An adapter-provided avatar always wins.");
+
+// QQ protocol display formatting and graceful degradation.
+Check(StatusReport.FormatQqProtocolType("macos") == "macOS", "macos must render as macOS.");
+Check(StatusReport.FormatQqProtocolType("ipad") == "iPad", "ipad must render as iPad.");
+Check(StatusReport.FormatQqProtocolType("harmony") == "Harmony", "harmony must render as Harmony.");
+Check(StatusReport.FormatQqProtocolType("android_phone") == "Android Phone", "android_phone must render as Android Phone.");
+Check(StatusReport.FormatQqProtocolType("android_pad") == "Android Pad", "android_pad must render as Android Pad.");
+Check(StatusReport.FormatQqProtocolType("windows") == "Windows", "windows must render as Windows.");
+Check(StatusReport.FormatQqProtocolType("linux") == "Linux", "linux must render as Linux.");
+Check(StatusReport.FormatQqProtocolType("CustomProto") == "CustomProto", "Unknown protocol types must keep their casing.");
+
+status = new HostStatus
+{
+    Version = "1.0.7",
+    Uptime = TimeSpan.FromMinutes(15),
+    MessageCount = 10,
+    Runtime = new HostRuntimeInfo { OperatingSystem = "macOS 27.0.1", Architecture = "arm64", Framework = ".NET 11.0.0", MemoryBytes = 64 * 1024 * 1024 }
+};
+currentAdapter = new AdapterInstanceInfo("111", "111", "lagrange", "Lagrange V2", "0.1.32", "qq", "lagrange-v2");
+implProvider = () => Task.FromResult(new QImplInfo
+{
+    ImplName = "Lagrange.Core",
+    ImplVersion = "1.0.0",
+    QqProtocolType = "macos",
+    QqProtocolVersion = "7.0.5-55173"
+});
+await directRouter.DispatchAsync("#shiro", directMessage);
+Check(replies[^1].Split('\n').Single(line => line.StartsWith("适配器: ", StringComparison.Ordinal)) == "适配器: Lagrange V2 v0.1.32 && macOS 7.0.5-55173",
+    "QQ adapters with GetImplInfoAsync must append formatted protocol type and version.");
+
+implProvider = () => Task.FromException<QImplInfo>(new NotSupportedException("not supported"));
+await directRouter.DispatchAsync("#shiro", directMessage);
+Check(replies[^1].Split('\n').Single(line => line.StartsWith("适配器: ", StringComparison.Ordinal)) == "适配器: Lagrange V2 v0.1.32",
+    "Adapters throwing from GetImplInfoAsync must gracefully omit the QQ protocol suffix.");
+
+var snapshot = new SystemSnapshot
+{
+    HostName = "mac",
+    KernelDescription = "Darwin",
+    LogicalCores = 8,
+    MemoryTotalBytes = 16L * 1024 * 1024 * 1024,
+    MemoryUsedBytes = 8L * 1024 * 1024 * 1024
+};
+var cardWithQq = MachineCardViewModel.Create(snapshot, status, DateTimeOffset.Now,
+    new AdapterReport(currentAdapter, new User("319824741") { Name = "Test" }, [currentAdapter],
+        new QImplInfo { ImplName = "Lagrange.Core", ImplVersion = "1.0", QqProtocolType = "ipad", QqProtocolVersion = "9.3.86" }));
+Check(cardWithQq.Adapters[0].Rows.Any(r => r.Label == "QQ 协议" && r.Value == "iPad 9.3.86"),
+    "#moshiro card must display formatted QQ protocol row when available.");
+var cardWithoutQq = MachineCardViewModel.Create(snapshot, status, DateTimeOffset.Now,
+    new AdapterReport(telegramInstance, null, [telegramInstance], null));
+Check(cardWithoutQq.Adapters[0].Rows.All(r => r.Label != "QQ 协议"),
+    "#moshiro card must omit QQ protocol row for non-QQ adapters.");
+
 await plugin.OnUnload();
 Console.WriteLine("PASS: #shiro/#Shiro状态/#moshiro routes, avatar fallback, current adapter line, text replies, host snapshots, fresh uptime, old-host fallback, commit metadata, memory, message counts and uptime boundaries.");
 Console.WriteLine(replies[2]);

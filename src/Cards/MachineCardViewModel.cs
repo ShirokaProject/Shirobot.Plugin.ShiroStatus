@@ -165,14 +165,19 @@ public sealed class MachineCardViewModel
         {
             var protocol = string.Join(" / ", new[] { instance.Platform, instance.Protocol }
                 .Where(value => !string.IsNullOrWhiteSpace(value)).Distinct(StringComparer.OrdinalIgnoreCase));
-            var account = IsCurrent(instance) ? report.Self : null;
-            groups.Add(new MachineAdapterGroup(
-            [
+            var isCurrent = IsCurrent(instance);
+            var account = isCurrent ? report.Self : null;
+            var qqProtocol = isCurrent ? StatusReport.FormatQqProtocol(report.QqImpl) : null;
+            var rows = new List<MachineDetail>(5)
+            {
                 new("适配器", StatusReport.AdapterTitle(instance), MachineIcons.Adapter),
                 new("平台", protocol.Length > 0 ? protocol : "--", MachineIcons.Platform),
-                new("实例", IdentityLabel(instance.Name, instance.Id), MachineIcons.Instance),
-                new("账号", account is null ? "--" : IdentityLabel(account.Name, account.Id), MachineIcons.Account),
-            ], multiple, multiple ? theme : null));
+            };
+            if (!string.IsNullOrEmpty(qqProtocol))
+                rows.Add(new("QQ 协议", qqProtocol, MachineIcons.Platform));
+            rows.Add(new("实例", IdentityLabel(instance.Name, instance.Id), MachineIcons.Instance));
+            rows.Add(new("账号", account is null ? "--" : IdentityLabel(account.Name, account.Id), MachineIcons.Account));
+            groups.Add(new MachineAdapterGroup(rows, multiple, multiple ? theme : null));
         }
 
         if (multiple)

@@ -1,4 +1,5 @@
 using ShiroBot.AvaloniaSdk;
+using ShiroBot.Model.QQ;
 using ShiroBot.SDK.Abstractions;
 using ShiroBot.SDK.Core;
 using ShiroBot.SDK.Models;
@@ -41,7 +42,8 @@ public sealed class Plugin : PluginBase
     private async Task HandleStatusAsync(MessageEvent message)
     {
         if (Context.GetHostStatus() is not { } status) return;
-        await Context.Message.ReplyAsync(message, StatusReport.Create(status, Context.AdapterInstance)).ConfigureAwait(false);
+        var qqImpl = await TryGetQqImplInfoAsync().ConfigureAwait(false);
+        await Context.Message.ReplyAsync(message, StatusReport.Create(status, Context.AdapterInstance, qqImpl)).ConfigureAwait(false);
     }
 
     private async Task HandleMachineAsync(MessageEvent message)
@@ -52,7 +54,8 @@ public sealed class Plugin : PluginBase
             var machine = await SystemSnapshotCollector.CollectAsync(timeout.Token).ConfigureAwait(false);
             var current = Context.AdapterInstance;
             var self = await TryGetSelfAsync().ConfigureAwait(false);
-            var adapter = new AdapterReport(current, self, SafeInstances());
+            var qqImpl = await TryGetQqImplInfoAsync(timeout.Token).ConfigureAwait(false);
+            var adapter = new AdapterReport(current, self, SafeInstances(), qqImpl);
             // 左下角和主题色都用机器人自己的头像，下载一次共用
             var platform = current?.Platform;
             var botAvatar = self is null ? null : await AvatarAccent.DownloadAsync(
@@ -83,6 +86,21 @@ public sealed class Plugin : PluginBase
         {
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(3));
             return await Context.User.GetSelfAsync(timeout.Token).WaitAsync(timeout.Token).ConfigureAwait(false);
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+
+    private async Task<QImplInfo?> TryGetQqImplInfoAsync(CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            if (Context.GetAdapterExtension<IQSystemApi>() is not { } qqSystem) return null;
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            timeout.CancelAfter(TimeSpan.FromSeconds(2));
+            return await qqSystem.GetImplInfoAsync(timeout.Token).WaitAsync(timeout.Token).ConfigureAwait(false);
         }
         catch (Exception)
         {
