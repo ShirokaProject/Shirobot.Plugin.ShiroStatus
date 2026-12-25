@@ -13,7 +13,7 @@ namespace ShiroStatus;
 
 [BotPlugin("ShiroStatus",
     Name = "ShiroStatus",
-    Version = "0.2.3",
+    Version = "0.2.4",
     Author = "ShirokaProject",
     GithubRepo = "ShirokaProject/Shirobot.Plugin.ShiroStatus",
     Description = "查询Shiro的运行状态与宿主机器信息",
