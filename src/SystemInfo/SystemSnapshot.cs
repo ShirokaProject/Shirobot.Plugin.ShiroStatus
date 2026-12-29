@@ -68,6 +68,10 @@ internal static partial class SystemSnapshotCollector
 
     private static string[] ReadOsIdentities()
     {
+        if (OperatingSystem.IsAndroid()
+            || !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("SHIROBOT_ANDROID_RELEASE"))
+            || File.Exists("/system/build.prop"))
+            return ["android", "Android"];
         if (!OperatingSystem.IsLinux()) return [];
         foreach (var path in new[] { "/etc/os-release", "/usr/lib/os-release" })
         {

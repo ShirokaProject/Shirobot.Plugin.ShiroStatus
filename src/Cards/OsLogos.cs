@@ -12,13 +12,21 @@ internal static class OsLogos
     public static string Resolve(IReadOnlyList<string> identities, string description, MachineOsKind family)
     {
         if (family == MachineOsKind.Windows) return MachineIcons.Windows;
+        if (family == MachineOsKind.Android) return MachineIcons.Android;
 
         var catalogue = Index.Value;
         if (family == MachineOsKind.MacOS) return catalogue.Logos["macos"];
 
         foreach (var identity in identities)
-            if (catalogue.Aliases.TryGetValue(Normalize(identity), out var key))
+        {
+            var normalized = Normalize(identity);
+            if (normalized == "android") return MachineIcons.Android;
+            if (catalogue.Aliases.TryGetValue(normalized, out var key))
                 return catalogue.Logos[key];
+        }
+
+        if (description.StartsWith("Android", StringComparison.OrdinalIgnoreCase))
+            return MachineIcons.Android;
 
         var words = description.Split('·', 2)[0].Split(' ', StringSplitOptions.RemoveEmptyEntries);
         for (var count = words.Length; count > 0; count--)
